@@ -1,0 +1,83 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global safety net: default deny all paths not explicitly matched.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidSymptomLog(data, docId) {
+      return data.keys().hasAll([
+          'id',
+          'patientId',
+          'description',
+          'severity',
+          'timestamp',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'patientId',
+          'description',
+          'severity',
+          'timestamp',
+          'createdAt'
+        ])
+        && isValidId(data.id)
+        && data.id == docId
+        && isValidId(data.patientId)
+        && data.patientId == request.auth.uid
+        && data.description is string
+        && data.description.size() >= 1
+        && data.description.size() <= 1000
+        && data.description.matches('(?s).*\\S.*')
+        && data.severity is int
+        && data.severity >= 1
+        && data.severity <= 10
+        && data.timestamp is timestamp
+        && data.createdAt is timestamp
+        && data.createdAt == request.time;
+    }
+
+    match /symptomLogs/{logId} {
+      allow get: if isVerified()
+        && isValidId(logId)
+        && existing().patientId == request.auth.uid;
+
+      allow list: if isVerified()
+        && existing().patientId == request.auth.uid;
+
+      allow create: if isVerified()
+        && isValidId(logId)
+        && isValidSymptomLog(incoming(), logId);
+
+      // Clinical symptom logs are append-only to preserve longitudinal audit integrity.
+      allow update: if false;
+      allow delete: if false;
+    }
+  }
+}
