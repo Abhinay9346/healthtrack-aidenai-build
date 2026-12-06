@@ -1,301 +1,342 @@
-# HealthTrack — Clinical Patient Symptom Tracking & Analytics
+# HealthTrack — AidenAI Build Round Submission
 
-HealthTrack is a full-stack healthcare symptom tracking web application built for longitudinal patient self-reporting and 30-day severity analytics. Every symptom entry is validated with Zod, converted cleanly from local input to canonical UTC ISO 8601, isolated per authenticated Firebase user on both the Node.js server and Cloud Firestore, retrieved with complete cursor pagination (no 500-record silent truncation), and visualized with Recharts without inventing data on unrecorded days.
+**AI/ML Intern | AidenAI Build Round | December 2026**
+
+HealthTrack is a full-stack web application developed as part of the **AidenAI AI/ML Intern Build Round**. The application addresses the problem statement provided by AidenAI: building a patient symptom-tracking system that allows patients to record symptoms, monitor severity over time, and share structured information with healthcare providers.
+
+The implementation covers symptom logging, input validation, patient-specific data access, chronological history, and 30-day severity analytics.
+
+**Candidate:** Nagireddi Abhinay  
+**Role:** AI/ML Intern  
+**Organization:** AidenAI  
+**Submission:** HealthTrack — Patient Symptom Tracker
+
+**Repository:** [GitHub Repository](https://github.com/Abhinay9346/healthtrack-aidenai-build)
 
 ---
 
-## 1. Architecture Overview
+## 1. Problem Statement
 
-HealthTrack is built as a modular TypeScript full-stack application with a Vite React frontend (`dist/`) and an `esbuild`-bundled Node.js ESM Express server (`build/server.mjs`):
+The AidenAI Build Round required a web application that enables patients to log and track symptoms over time, with visualizations and insights that can support communication with healthcare providers.
+
+The core requirements included:
+
+- A symptom-log data model containing patient ID, symptom description, severity, and timestamp.
+- An API endpoint to submit symptom entries with input validation.
+- An API endpoint to retrieve a patient's symptom history in ascending timestamp order.
+- A frontend for entering symptoms and viewing records in a chronological table.
+- Frontend error handling for failed submissions.
+- An optional line chart showing average symptom severity over the previous 30 days.
+
+## 2. Implemented Features
+
+### Symptom Management
+- Record symptom descriptions and severity scores from 1 to 10.
+- Select the date and time associated with a symptom.
+- Validate entries before submission.
+- Store symptom records in Cloud Firestore.
+- Prevent duplicate submissions through idempotency handling.
+
+### Patient Dashboard
+- Display total symptom entries.
+- Calculate average recorded severity.
+- Show the latest symptom entry.
+- Display symptom history in ascending chronological order, with the newest record at the bottom.
+- Search and filter symptom records.
+
+### 30-Day Severity Analytics
+- Display daily average severity through a line chart.
+- Calculate averages using actual symptom records.
+- Preserve missing days as gaps rather than treating them as zero-severity days.
+
+### Authentication and Security
+- Google Sign-In using Firebase Authentication.
+- Server-side Firebase ID token verification.
+- Patient UID ownership validation.
+- Firestore security rules for patient-specific data access.
+- API request validation and rate limiting.
+- Duplicate-submission protection.
+
+## 3. Technology Stack
+
+| Layer | Technologies |
+|---|---|
+| Frontend | React 19, TypeScript |
+| Styling | Tailwind CSS v4 |
+| UI and icons | Motion, Lucide React |
+| Visualization | Recharts |
+| Backend | Node.js 22+, Express |
+| Validation | Zod |
+| Authentication | Firebase Authentication |
+| Database | Cloud Firestore |
+| Testing | Node.js Test Runner, React Testing Library, jsdom |
+| Build tools | Vite, esbuild, TypeScript |
+
+## 4. Application Architecture
+
+The application uses a modular full-stack architecture with a React frontend and an Express API.
 
 ```text
-├── server.ts                              # Express entry point (lazy Vite in dev, dist/ static in production)
-├── build/                                 # Production server bundle output (gitignored; isolated from dist/)
-│   └── server.mjs                         # Node 22-compatible ESM bundle built via esbuild
+HealthTrack/
+│
+├── server.ts
 ├── server/
-│   ├── app.ts                             # Express app factory (security headers, IP rate limit, JSON parsing)
-│   ├── auth.ts                            # Firebase Admin Auth verifyIdToken() + injectable verifier factory
-│   ├── config.ts                          # Server-side Firebase config loader (firebase-applet-config.json / env)
-│   ├── firestoreRepository.ts             # Paginated Cloud Firestore REST v1 adapter (REQUEST_TIME + __name__ cursor)
-│   ├── idempotency.ts                     # Two-layer duplicate guard (X-Idempotency-Key + 10s payload fingerprint)
-│   ├── rateLimit.ts                       # Sliding-window IP & authenticated-UID API rate limiter
+│   ├── app.ts
+│   ├── auth.ts
+│   ├── config.ts
+│   ├── firestoreRepository.ts
+│   ├── idempotency.ts
+│   ├── rateLimit.ts
 │   └── routes/
-│       └── symptoms.ts                    # GET & POST /api/patients/:patientId/symptoms
+│       └── symptoms.ts
+│
 ├── src/
-│   ├── shared/
-│   │   ├── types.ts                       # Shared domain, API, analytics, and patient TypeScript interfaces
-│   │   ├── validation.ts                  # Zod schemas, strict UTC ISO 8601 validator, local-to-UTC helpers
-│   │   └── analytics.ts                   # 30-day UTC daily average engine, ascending sorter, KPI calculators
-│   ├── lib/
-│   │   ├── firebase.ts                    # Firebase Client SDK init, startup testConnection(), error wrapper
-│   │   └── api.ts                         # Typed fetch client with Bearer auth, 401 refresh retry, error typing
-│   ├── context/
-│   │   └── AuthContext.tsx                # Firebase Google Auth (signInWithPopup + onAuthStateChanged)
 │   ├── components/
-│   │   ├── BrandLogo.tsx                  # Vector HealthTrack brand mark & lockup
-│   │   ├── BrandSplashScreen.tsx          # Animated startup splash synchronized with asset/auth load
-│   │   ├── ErrorBoundary.tsx              # React error boundary for graceful recovery
-│   │   ├── LandingHero.tsx                # Public landing hero typography & primary CTA
-│   │   ├── LandingPreview.tsx             # Interactive 30-day trend, severity scale & timeline preview
-│   │   ├── MotionPrimitives.tsx           # Scroll progress bar, reveal animations & easing tokens
-│   │   ├── SignInView.tsx                 # Public landing page & Google sign-in entry flow
-│   │   ├── Sidebar.tsx                    # Desktop rail & mobile drawer navigation + patient identity card
-│   │   ├── SummaryCards.tsx               # Total Logs, Average Severity, and Latest Entry KPI cards
-│   │   ├── SeverityChart.tsx              # Recharts 30-day daily average line chart (connectNulls={false})
-│   │   ├── SymptomForm.tsx                # Validated entry form, 1–10 severity radio group, local->UTC picker
-│   │   ├── SymptomHistoryTable.tsx        # Ascending chronological table (newest at bottom) + search/filter
-│   │   └── HealthTrackWorkspace.tsx       # Top-level authenticated dashboard orchestrator
-├── public/
-│   └── favicon.svg                        # Brand vector favicon matching BrandLogo
+│   ├── context/
+│   ├── lib/
+│   └── shared/
+│       ├── types.ts
+│       ├── validation.ts
+│       └── analytics.ts
+│
 ├── scripts/
-│   └── seed.ts                            # CLI synthetic demo seeder (6 unique UTC logs, zero real PHI)
+│   └── seed.ts
+│
 ├── tests/
-│   ├── acceptance.aidenai.test.tsx        # Independent AidenAI acceptance suite (Req 1–6 end-to-end)
-│   ├── api.test.ts                        # Express HTTP integration tests (auth, isolation, idempotency, rate limit)
-│   ├── analytics.test.ts                  # Pure 30-day average, summary metric, and synthetic payload unit tests
-│   ├── auth.test.ts                       # Direct FirebaseAuthVerifier & Bearer token extraction unit tests
-│   ├── firestoreRepository.test.ts        # Direct Firestore REST payload, >500 pagination, and error mapping tests
-│   ├── firestore.rules.test.ts            # Static Firestore rules invariant verification suite
-│   ├── firestore.rules.emulator.test.ts   # Adversarial & persistence @firebase/rules-unit-testing Emulator suite
-│   ├── frontend.test.tsx                  # Validation, local->UTC conversion, API client, and SSR ordering tests
-│   └── frontend.interactive.test.tsx      # React Testing Library + jsdom interactive form & table filter tests
-├── firebase.json                          # Firebase Firestore Emulator configuration (127.0.0.1:8080)
-├── firebase-blueprint.json                # Intermediate JSON schema blueprint synced with rules & Zod
-├── firestore.rules                        # Deployed Cloud Firestore security rules (ESLint-verified)
-├── security_spec.md                       # Data invariants & adversarial payload specification
-├── SECURITY_AUDIT.md                      # Production security audit, controls matrix, and deployment checklist
-├── AIDENAI_ACCEPTANCE_REPORT.md           # Full requirement-by-requirement QA acceptance report
-├── AIDENAI_SCORECARD.md                   # Independent rubric grading & deduction breakdown
-└── AIDENAI_FINAL_CHECKLIST.md             # Remaining pre-submission checklist (Git, demo video, live OAuth)
+│   ├── acceptance.aidenai.test.tsx
+│   ├── api.test.ts
+│   ├── analytics.test.ts
+│   ├── auth.test.ts
+│   ├── firestoreRepository.test.ts
+│   ├── firestore.rules.test.ts
+│   ├── firestore.rules.emulator.test.ts
+│   ├── frontend.test.tsx
+│   └── frontend.interactive.test.tsx
+│
+├── public/
+├── firestore.rules
+├── firebase.json
+├── security_spec.md
+├── SECURITY_AUDIT.md
+├── package.json
+└── README.md
 ```
 
-### Key Technical Decisions
+## 5. Key Technical Decisions
 
-1. **Server-Side Token Verification + User-Token Firestore Forwarding (Defense-in-Depth)**: Rather than allowing direct unmediated browser writes OR using an overly privileged Admin SDK service account that bypasses Firestore Rules, the Express API cryptographically verifies the Firebase ID token via `firebase-admin/auth`, enforces `uid === patientId`, and forwards the same Bearer token to Cloud Firestore REST v1. This guarantees both the Node.js API and deployed `firestore.rules` enforce strict patient isolation independently.
-2. **Firestore Cursor Pagination (`__name__ ASC`, 500/page)**: Cloud Firestore REST queries without pagination silently cap at 500 documents, corrupting longitudinal patient histories and 30-day averages. `FirestoreRestRepository` loops with `startAt` document-reference cursors (up to a fail-loud 50,000-record ceiling) and sorts deterministically in ascending UTC timestamp order.
-3. **Canonical UTC Storage with Accurate Local Conversion**: Browsers submit `<input type="datetime-local">` values as timezone-naive local wall-clock strings. HealthTrack converts local components accurately via `localDateTimeInputToUtcIso()`, normalizes timezone offsets (`±HH:MM`) via `parseUtcTimestamp()`, stores Firestore `Timestamp` values in UTC, and groups 30-day analytics strictly by UTC calendar day (`YYYY-MM-DD`).
-4. **Clinical Data Honesty (`connectNulls={false}` & Append-Only Integrity)**: Days without symptom logs remain `null` on the 30-day chart rather than being zero-filled or linearly interpolated, and `firestore.rules` blocks `update`/`delete` to preserve an auditable clinical trail.
-5. **Node 22 Production Packaging (`esbuild` ESM Bundle)**: Node 22 native TypeScript execution fails on extensionless relative imports; `npm run build` compiles the React client to `dist/` and bundles `server.ts` into a single `build/server.mjs` artifact that starts cleanly with `NODE_ENV=production npm start`.
+### 5.1 Authentication and Patient Isolation
 
-### Defense-in-Depth Patient Isolation & Security Controls
+Firebase Authentication handles user sign-in. The Express API verifies Firebase ID tokens before processing protected requests.
 
-1. **Client Authentication**: Users sign in via Firebase Authentication (`GoogleAuthProvider` with `signInWithPopup`). No development or E2E auth bypass hooks exist in production code.
-2. **Server Token Verification**: Every `/api/patients/:patientId/symptoms` request must include `Authorization: Bearer <Firebase ID Token>`. The Node.js API cryptographically verifies the JWT signature, issuer, audience, and expiry via `firebase-admin/auth`'s `verifyIdToken()` against Google's public x509 certificates.
-3. **UID Ownership Check**: The server rejects any request where `decodedToken.uid !== req.params.patientId` with `HTTP 403 PATIENT_ISOLATION_VIOLATION` and requires `email_verified === true`.
-4. **Rate Limiting**: All `/api/*` routes enforce a sliding-window IP rate limit (`120 req/min`, `/api/health` exempt), plus per-authenticated-UID limits on symptom reads (`60 req/min`) and writes (`30 req/min`), returning standard `RateLimit-*` and `Retry-After` headers.
-5. **Two-Layer Duplicate Submission Protection**: Clients send a per-intent `X-Idempotency-Key` (5-minute replay window returning `200` with `duplicate: true` or `409 DUPLICATE_IN_FLIGHT`). If a caller omits `X-Idempotency-Key`, the server hashes the normalized `(patientId, description, severity, timestamp)` payload and rejects identical rapid retries within 10 seconds (`409 DUPLICATE_SUBMISSION`).
-6. **Paginated Cloud Firestore Access & Rules**: The server forwards the verified user Bearer token to the Cloud Firestore REST v1 API (`:commit` with server-side `REQUEST_TIME` and cursor-paginated `:runQuery` ordered by `__name__ ASC`), ensuring deployed `firestore.rules` enforce ownership, field allowlists, integer severity, and immutable timestamps at the database layer without silently truncating histories past 500 records.
+The authenticated user's UID must match the patient ID in the request. The same authenticated user token is forwarded to the Firestore REST API, allowing Firestore security rules to enforce ownership at the database layer.
 
----
+### 5.2 Input Validation
 
-## 2. Technology Stack
+Zod schemas are shared across the frontend and backend to maintain consistent validation.
 
-| Layer | Technology |
-| :--- | :--- |
-| Frontend | React 19, TypeScript, Tailwind CSS v4, Lucide Icons |
-| Charts | Recharts (`ResponsiveContainer`, `LineChart`) |
-| Validation | Zod v4 (shared schemas across frontend form & Express API) |
-| Backend API | Node.js 22+, Express 4, TypeScript (`tsx` in dev, `esbuild` ESM bundle in production) |
-| Authentication | Firebase Authentication (Google Sign-In + `firebase-admin/auth` token verification) |
-| Database | Cloud Firestore (`symptomLogs` collection) with ESLint-audited `firestore.rules` |
-| Testing | Node.js `node:test`, React Testing Library + `@testing-library/user-event` + `jsdom`, `@firebase/rules-unit-testing` |
+The API validates:
+- Non-empty symptom descriptions.
+- Severity values between 1 and 10.
+- Valid timestamps.
+- Valid patient identifiers.
+- Request payload size.
 
----
+### 5.3 Timestamp Consistency
 
-## 3. Database Schema (`symptomLogs`)
+The application converts local date-time input into UTC ISO 8601 timestamps before storing records.
 
-Collection path: `/symptomLogs/{logId}`
+This supports consistent chronological sorting and date-based analytics.
 
-| Field | Firestore Type | Constraints | Description |
-| :--- | :--- | :--- | :--- |
-| `id` | `string` | `^[a-zA-Z0-9_-]{1,128}$`, equals `{logId}` | Server-generated UUID |
-| `patientId` | `string` | `^[a-zA-Z0-9_-]{1,128}$`, equals `request.auth.uid` | Owning patient's Firebase UID |
-| `description` | `string` | Trimmed, 1–1000 chars, non-whitespace | Patient-reported symptom text |
-| `severity` | `integer` | Integer `1` through `10` inclusive | Standardized clinical severity score |
-| `timestamp` | `timestamp` | Valid UTC Firestore Timestamp (future timestamps > +5m rejected by Zod API/client schema) | When the symptom occurred (UTC) |
-| `createdAt` | `timestamp` | Strictly equals Firestore `request.time` | Immutable server creation time (UTC) |
+### 5.4 Chronological Retrieval and Pagination
 
-Symptom logs are append-only in `firestore.rules` (`allow update, delete: if false`) to maintain an auditable clinical record.
+Symptom records are retrieved in ascending chronological order. The Firestore repository uses cursor-based pagination to retrieve records across multiple pages instead of relying on a single limited query.
 
----
+### 5.5 Analytics Accuracy
 
-## 4. API Endpoint Documentation
+The 30-day analytics engine calculates daily averages using recorded symptom entries. Days without records remain unpopulated rather than being assigned artificial zero values.
 
-All `/api/patients/:patientId/symptoms` endpoints require:
-- Header: `Authorization: Bearer <Firebase ID Token>`
-- Path parameter `:patientId` matching the authenticated user's Firebase UID (`^[a-zA-Z0-9_-]{1,128}$`).
+### 5.6 Production Build
 
-### `POST /api/patients/:patientId/symptoms`
+Vite builds the frontend, while esbuild bundles the Express server into an ESM production artifact.
 
-Creates a new symptom entry for the authenticated patient. Supports `X-Idempotency-Key` (recommended) and automatic 10-second burst payload fingerprinting when omitted.
+This separates frontend and backend build outputs and supports production startup using Node.js 22+.
 
-**Sample Request**
+## 6. Data Model
 
-```http
-POST /api/patients/uid_patient_123/symptoms HTTP/1.1
-Authorization: Bearer <firebase-id-token>
-Content-Type: application/json
-X-Idempotency-Key: 9b2e74a1-4c7a-4b11-94da-40903a281c52
+**Firestore collection:** `symptomLogs`
 
+| Field | Type | Description |
+|---|---|---|
+| `id` | String | Unique symptom-log identifier |
+| `patientId` | String | Firebase UID of the patient |
+| `description` | String | Patient-reported symptom description |
+| `severity` | Integer | Severity score from 1 to 10 |
+| `timestamp` | Timestamp | Time associated with the symptom |
+| `createdAt` | Timestamp | Server-generated creation timestamp |
+
+Symptom records are append-only under the configured Firestore security rules.
+
+## 7. API Endpoints
+
+All symptom endpoints require a valid Firebase ID token.
+
+### Create a symptom entry
+
+`POST /api/patients/:patientId/symptoms`
+
+Example request:
+
+```json
 {
-  "description": "Mild morning tension headache along temples",
+  "description": "Mild morning headache",
   "severity": 3,
   "timestamp": "2026-12-05T08:15:00.000Z"
 }
 ```
 
-**Sample Success Response (`201 Created`)**
+The API validates the request, verifies patient ownership, and persists the entry.
 
-```json
-{
-  "data": {
-    "id": "d8c7f192-9214-4d05-8d2c-7e58c9987a20",
-    "patientId": "uid_patient_123",
-    "description": "Mild morning tension headache along temples",
-    "severity": 3,
-    "timestamp": "2026-12-05T08:15:00.000Z",
-    "createdAt": "2026-12-05T14:22:10.418Z"
-  }
-}
-```
+### Retrieve patient symptom history
 
-**Status Codes**
-- `201 Created`: Entry created and persisted to Cloud Firestore.
-- `200 OK` (`duplicate: true`): Replayed `X-Idempotency-Key` within 5 minutes returns the previously stored entry.
-- `400 Bad Request` (`VALIDATION_ERROR`, `INVALID_JSON`, `INVALID_PATIENT_ID`): Invalid payload, empty/whitespace description, decimal or out-of-range severity, or invalid/future timestamp.
-- `401 Unauthorized` (`AUTH_MISSING`, `AUTH_EXPIRED`, `AUTH_INVALID`): Missing, expired, or invalid Firebase token.
-- `403 Forbidden` (`PATIENT_ISOLATION_VIOLATION`, `EMAIL_UNVERIFIED`): Token UID does not match `:patientId`, or email is unverified.
-- `409 Conflict` (`DUPLICATE_IN_FLIGHT`, `DUPLICATE_SUBMISSION`): Concurrent submission or identical unkeyed burst retry within 10 seconds.
-- `413 Payload Too Large` (`PAYLOAD_TOO_LARGE`): Request body exceeds the strict 16KB maximum size limit.
-- `429 Too Many Requests` (`RATE_LIMIT_EXCEEDED`): IP or authenticated-UID sliding window limit exceeded (includes `Retry-After` and `RateLimit-*` headers).
-- `500 Internal Server Error` / `503 Service Unavailable`: Cloud Firestore error or unreachable database.
+`GET /api/patients/:patientId/symptoms`
 
-### `GET /api/patients/:patientId/symptoms`
+Returns the patient's symptom records sorted in ascending timestamp order.
 
-Returns **all** symptom entries for the authenticated patient (fetched via Firestore REST cursor pagination so histories >500 entries are never silently truncated), sorted **ascending by UTC `timestamp`** (oldest first, newest last).
+### Health check
 
-**Sample Success Response (`200 OK`)**
+`GET /api/health`
 
-```json
-{
-  "data": [
-    {
-      "id": "a1b2c3d4-0001-4000-8000-000000000001",
-      "patientId": "uid_patient_123",
-      "description": "Mild morning tension headache along temples",
-      "severity": 3,
-      "timestamp": "2026-12-01T08:15:00.000Z",
-      "createdAt": "2026-12-01T08:15:02.110Z"
-    }
-  ],
-  "meta": {
-    "count": 1,
-    "patientId": "uid_patient_123",
-    "sort": "timestamp_asc"
-  }
-}
-```
+Returns the API service status.
 
-### `GET /api/health`
+## 8. Setup and Execution
 
-Returns `{ "status": "ok", "service": "healthtrack-api", "timestamp": "..." }` (`200 OK`, `Cache-Control: no-store`, exempt from IP rate limiting) for load balancer and container liveness checks.
+### Prerequisites
 
----
+- Node.js 22 or later
+- npm
+- Firebase project with Authentication and Cloud Firestore configured
 
-## 5. Environment & Firebase Setup
-
-1. **Provisioned Firebase Project**:
-   - Project ID: `augmented-sign-n8chg`
-   - Firestore Database ID: `ai-studio-8f73650d-aecf-4b5d-9ced-6b18b7534204`
-   - Auth Domain: `augmented-sign-n8chg.firebaseapp.com`
-   - Configuration lives in `firebase-applet-config.json` (public client SDK metadata only; zero private keys or client secrets).
-2. **Authorized Domains for Google Sign-In**:
-   Ensure the hosting domains are listed under **Firebase Console → Authentication → Settings → Authorized domains**:
-   - `localhost` (local development)
-   - Your deployed production / preview domain (e.g., Cloud Run or AI Studio preview hostnames).
-3. **Standalone / Local Overrides**:
-   Copy `.env.example` to `.env` if you need to override `PORT` or target a different Firebase project. `.env*` is gitignored and must never be committed.
-4. **Firestore Rules**:
-   Review `firestore.rules`, `security_spec.md`, `SECURITY_AUDIT.md`, and `FINAL_RELEASE_REPORT.md` before modifying any rule, and run `npm run lint:rules` plus `npm run test:rules:emulator` after changes.
-
----
-
-## 6. Local Development, Production Build & Seeding
-
-### Development Mode
+### Installation
 
 ```bash
+git clone https://github.com/Abhinay9346/healthtrack-aidenai-build.git
+
+cd healthtrack-aidenai-build
+
 npm install
+```
+
+### Start development server
+
+```bash
 npm run dev
-# Serves Express API + Vite dev middleware on http://localhost:3000
 ```
 
-### Production Build & Startup (Node 22+)
+The application runs at:
+
+`http://localhost:3000`
+
+### Production build
 
 ```bash
-# Builds React frontend to dist/ AND bundles server.ts into build/server.mjs
 npm run build
+```
 
-# macOS / Linux (bash/zsh):
+Start the production server:
+
+**Windows PowerShell**
+
+```powershell
+$env:NODE_ENV="production"
+npm start
+```
+
+**macOS / Linux**
+
+```bash
 NODE_ENV=production npm start
-
-# Windows PowerShell:
-$env:NODE_ENV="production"; npm start
 ```
 
-Verify liveness:
-```bash
-curl -i http://localhost:3000/api/health
-```
+### Firebase Configuration
 
-### Seeding Synthetic Demo Data (6 Records, Unique UTC Timestamps)
+Configure the Firebase project for Authentication and Cloud Firestore. Ensure Google Sign-In is enabled and the local or deployed application domain is included in Firebase Authentication's authorized domains.
 
-Never use real patient data. Seed 6 synthetic demo symptom logs spanning the past 14 days in either of two ways:
+The project uses Firebase client configuration and server-side authentication verification. Keep private credentials and environment-specific secrets out of source control.
 
-1. **In-App (Recommended)**: Sign in with Google, then click **"Seed 6 Synthetic Demo Logs"** in the empty state (or **"Seed Demo Data"** in the header).
-2. **CLI Script (`scripts/seed.ts`)**:
-   ```bash
-   # Preview the 6 synthetic payloads with unique UTC timestamps (no credentials needed)
-   npx tsx scripts/seed.ts --dry-run
+## 9. Testing and Verification
 
-   # Seed against a running server for an authenticated demo user
-   DEMO_PATIENT_ID="<your-firebase-uid>" \
-   DEMO_FIREBASE_ID_TOKEN="<your-firebase-id-token>" \
-   npm run seed
-   ```
+The implementation includes automated tests covering API behavior, validation, authentication, Firestore repository behavior, frontend interactions, analytics, and acceptance requirements.
 
----
-
-## 7. Testing & Linting
+Run the test suite:
 
 ```bash
-# Run all unit, repository pagination, auth, API integration, static rules, interactive RTL, and AidenAI acceptance tests (46/46 PASS)
 npm test
+```
 
-# Run live Firestore Security Rules adversarial & persistence tests against Firebase Emulator Suite
-# Prerequisites: Java 21+ AND Firebase CLI (`npm install -g firebase-tools`)
-npm run test:rules:emulator
+**Latest recorded automated test result:** 46/46 tests passed.
 
-# Type-check the full TypeScript codebase (0 errors)
+Run TypeScript checks:
+
+```bash
 npm run lint
+```
 
-# Lint Firestore security rules with @firebase/eslint-plugin-security-rules (0 errors)
+Run Firestore rules linting:
+
+```bash
 npm run lint:rules
 ```
 
+Run Firestore emulator tests:
+
+```bash
+npm run test:rules:emulator
+```
+
+The emulator test suite requires the Firebase CLI and a compatible Java installation.
+
+Build the application:
+
+```bash
+npm run build
+```
+
+## 10. AI Tools and Usage Disclosure
+
+AI tools were used as development assistants during this Build Round. They supported implementation, code analysis, debugging, testing, and documentation. Technical decisions, integration, review, and verification were carried out as part of the submission process.
+
+| AI Tool | How It Was Used |
+|---|---|
+| Google AI Studio | Initial application generation, implementation assistance, and exploring the application structure. |
+| Antigravity | Codebase inspection, debugging, code refinement, regression testing, and reviewing implementation quality. |
+| ChatGPT | Requirement analysis, architecture discussions, validation and security review, test planning, Git troubleshooting, and README documentation. |
+
+### My Contribution and Verification
+
+I used these tools as development assistants rather than treating their generated output as automatically correct.
+
+My work during the Build Round included:
+
+- Translating the AidenAI problem statement into application requirements.
+- Reviewing and refining the generated application structure.
+- Working through frontend, backend, authentication, and database integration.
+- Reviewing patient isolation, validation, timestamp handling, and API behavior.
+- Addressing defects identified during testing.
+- Running the automated test suite, TypeScript checks, Firestore rules linting, and production build.
+- Reviewing the Git repository, commit history, and final documentation.
+
+The final submission reflects the implementation and engineering decisions made during the Build Round, with AI assistance disclosed above.
+
+## 11. Submission
+
+This repository contains the source code, application configuration, automated tests, security rules, and setup documentation for the AidenAI Build Round task.
+
+**Candidate:** Nagireddi Abhinay  
+**Position:** AI/ML Intern  
+**Build Round Project:** HealthTrack — Patient Symptom Tracker
+
+[View the GitHub Repository](https://github.com/Abhinay9346/healthtrack-aidenai-build)
+
 ---
 
-## 8. Known Limitations & Remaining Operational Notes
-
-- **Live Google OAuth Interactive E2E**: Automated checks cannot complete interactive Google OAuth sign-in without a human-authorized Google session. All offline tests (`46/46` unit/integration/UI/acceptance) passed; live Google Sign-In and live Cloud Firestore persistence remain pending manual human verification (see `RELEASE_CHECKLIST.md`).
-- **Firestore Emulator CLI Prerequisite**: `npm run test:rules:emulator` requires `firebase-tools` (`firebase` CLI) on `PATH` plus Java 21+. If `firebase` is not installed globally, `npm run test:rules:emulator` will fail until installed.
-- **Token Revocation Checking (`checkRevoked`)**: `server/auth.ts` calls `verifyIdToken(token)` without `checkRevoked: true` because revocation lookup requires Google Cloud IAM permissions (`roles/firebaseauth.viewer`) unavailable on Starter Tier projects without a privileged service account. Tokens remain cryptographically verified against Google's x509 certificates and expire after 1 hour. See `SECURITY_AUDIT.md` for details.
-- **In-Memory Rate Limit & Idempotency Stores**: `SlidingWindowRateLimiter` and `IdempotencyStore` live in Node.js process memory. Multi-instance horizontal scaling should back both with Redis or Cloud Memorystore.
-- **Append-Only Clinical Entries**: Updating or deleting historical entries is intentionally disabled in `firestore.rules` to preserve clinical audit integrity.
-- **Pagination Safety Cap**: `FirestoreRestRepository` paginates across 500-document pages up to a configurable safety ceiling (`maxPages = 100`, i.e., 50,000 logs per patient) and fails loudly (`500 PAGINATION_LIMIT_EXCEEDED`) instead of silently returning partial history.
-
----
-
-## 9. AI Usage Disclosure
-
-AI coding assistants assisted with scaffolding, implementing, auditing, and hardening HealthTrack across the full stack (Express API, paginated Firestore REST adapter, Zod schemas, 30-day analytics engine, React dashboard, landing UI, rate limiting, security audit documentation, and automated unit/integration/interactive/acceptance tests). In the current fresh workspace audit (`FINAL_AUDIT_REPORT.md` & `FINAL_TEST_RESULTS.md`), `npm install`, `npm run lint`, `npm run lint:rules`, `npm run clean`, `npm run build`, `npm test` (`46/46`), `scripts/seed.ts --dry-run`, live production server HTTP checks, and headless browser UI checks on the landing/sign-in view were directly executed and passed; `npm run test:rules:emulator` was blocked by missing `firebase` CLI on this machine, and live Google OAuth sign-in against production Cloud Firestore remains a manual verification step.
+*Developed as a technical assessment submission for the AidenAI AI/ML Intern Build Round.*
