@@ -12,6 +12,7 @@ The implementation covers symptom logging, input validation, patient-specific da
 **Submission:** HealthTrack — Patient Symptom Tracker
 
 **Repository:** [GitHub Repository](https://github.com/Abhinay9346/healthtrack-aidenai-build)
+**Live Link:** [Website](https://aidenhealthtrack.ai.studio/)
 
 ---
 
