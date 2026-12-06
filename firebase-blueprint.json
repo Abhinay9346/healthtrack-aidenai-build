@@ -1,0 +1,61 @@
+{
+  "entities": {
+    "SymptomLog": {
+      "title": "SymptomLog",
+      "description": "A single patient-reported symptom record with validated severity and UTC timestamps.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique immutable identifier matching the Firestore document ID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "patientId": {
+          "type": "string",
+          "description": "Firebase Authentication UID of the patient who owns this record.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "description": {
+          "type": "string",
+          "description": "Non-empty trimmed symptom description entered by the patient.",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "severity": {
+          "type": "integer",
+          "description": "Integer symptom severity score on a clinical scale from 1 (mildest) to 10 (most severe)."
+        },
+        "timestamp": {
+          "type": "string",
+          "format": "date-time",
+          "description": "UTC timestamp indicating when the symptom occurred (stored as Firestore Timestamp)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Immutable UTC server timestamp recording when the entry was persisted (stored as Firestore Timestamp)."
+        }
+      },
+      "required": [
+        "id",
+        "patientId",
+        "description",
+        "severity",
+        "timestamp",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/symptomLogs/{logId}": {
+      "schema": {
+        "$ref": "#/entities/SymptomLog"
+      },
+      "description": "Patient-isolated clinical symptom log entries. Each document is readable and creatable strictly by the owning verified patient."
+    }
+  }
+}

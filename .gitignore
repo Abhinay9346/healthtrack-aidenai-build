@@ -1,0 +1,36 @@
+# Dependencies
+node_modules/
+
+# Build & test coverage artifacts
+build/
+dist/
+coverage/
+
+# Local environment files (keep .env.example)
+.env
+.env.*
+!.env.example
+
+# Private keys & service-account credentials
+*.pem
+*.key
+*service*account*.json
+*serviceAccount*.json
+*credentials*.json
+
+# Logs & Firebase emulator temporary files
+*.log
+firebase-debug.log*
+firestore-debug.log*
+ui-debug.log*
+.firebase/
+
+# Local tooling, browser QA & OS/editor temporary files
+.playwright-cli/
+.aistudio/
+.DS_Store
+Thumbs.db
+*.tmp
+*.swp
+.vscode/
+.idea/

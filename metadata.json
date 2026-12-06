@@ -1,0 +1,6 @@
+{
+  "name": "HealthTrack",
+  "description": "Clinical-grade patient symptom tracking and longitudinal severity analytics platform built with React, Node.js, Firebase Authentication, and Cloud Firestore.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
