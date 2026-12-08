@@ -5,7 +5,7 @@
 HealthTrack is a full-stack web application developed as part of the **AidenAI AI/ML Intern Build Round**. The application addresses the problem statement provided by AidenAI: building a patient symptom-tracking system that allows patients to record symptoms, monitor severity over time, and share structured information with healthcare providers.
 
 The implementation covers symptom logging, input validation, patient-specific data access, chronological history, and 30-day severity analytics.
-
+ 
 **Candidate:** Nagireddi Abhinay  
 **Role:** AI/ML Intern  
 **Organization:** AidenAI  
